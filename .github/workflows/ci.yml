@@ -44,7 +44,7 @@ jobs:
         run: |
           IMAGE=ghcr.io/$(echo '${{ github.repository }}' | tr 'A-Z' 'a-z')
           echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin
-          docker tag churn-api:ci $IMAGE:${GITHUB_SHA:0:7}
+          docker tag churn-api:ci $IMAGE:${GITHUB_SHA::7}
           docker tag churn-api:ci $IMAGE:latest
-          docker push $IMAGE:${GITHUB_SHA:0:7}
+          docker push $IMAGE:${GITHUB_SHA::7}
           docker push $IMAGE:latest

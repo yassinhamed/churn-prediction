@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang='fr'>
+<head>
+  <meta charset='UTF-8'>
+  <meta name='viewport' content='width=device-width, initial-scale=1.0'>
+  <title>Churn Prediction Dashboard</title>
+  <link rel='stylesheet' href='style.css'>
+</head>
+<body>
+  <div class='container'>
+    <header>
+      <h1>Churn Prediction</h1>
+      <p>Tableau de bord MLOps &mdash; TP5 CI/CD</p>
+      <div class='chips'>
+        <span id='api-status' class='chip'>Connexion à l'API...</span>
+        <span id='chip-version' class='chip hidden'></span>
+        <span id='chip-model' class='chip hidden'></span>
+        <span id='chip-f1' class='chip hidden'></span>
+      </div>
+    </header>
+    <main>
+      <section class='card'>
+        <h2>Informations client</h2>
+        <form id='prediction-form'>
+          <div id='customer-fields' class='grid'><p>Chargement du formulaire...</p></div>
+          <button type='submit' id='predict-btn' disabled>Prédire le churn</button>
+        </form>
+      </section>
+      <section class='card'>
+        <h2>Résultat</h2>
+        <div id='result' class='result'>Renseignez le client puis cliquez sur &laquo; Prédire &raquo;.</div>
+      </section>
+      <section class='card'>
+        <h2>Historique <button id='clear-history' class='link'>Effacer</button></h2>
+        <div class='scroll'>
+          <table id='history'>
+            <thead><tr><th>Heure</th><th>Probabilité</th><th>Décision</th><th>Version</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <p>FastAPI &middot; scikit-learn &middot; Docker &middot; GitHub Actions &middot; Render &middot; GitHub Pages</p>
+    </footer>
+  </div>
+  <script src='config.js'></script>
+  <script src='script.js'></script>
+</body>
+</html>

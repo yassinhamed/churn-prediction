@@ -1,0 +1,36 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Commit à déployer
+        run: |
+          echo "SHA=${{ github.event.workflow_run.head_sha || github.sha }}" >> $GITHUB_ENV
+      - name: Déclencher le déploiement sur Render
+        run: |
+          curl --fail --silent --show-error -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}&ref=${{ env.SHA }}"
+      - name: Vérifier la version en production
+        run: |
+          SHORT=${SHA::7}
+          for i in $(seq 1 40); do
+            V=$(curl --silent "${{ vars.API_URL }}/health" | jq -r .version 2>/dev/null || true)
+            echo "essai $i : version en ligne=$V attendue=$SHORT"
+            if [[ "$V" == "$SHORT" ]]; then exit 0; fi
+            sleep 15
+          done
+          echo "La version attendue n'a pas été déployée"
+          exit 1

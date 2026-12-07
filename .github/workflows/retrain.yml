@@ -1,0 +1,52 @@
+name: Retrain
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'  # chaque lundi à 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Forcer la promotion du challenger'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: retrain
+  cancel-in-progress: false
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements-dev.txt
+      - name: Entraîner les challengers et comparer au champion
+        id: train
+        run: python retrain.py ${{ inputs.force && '--force' || '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retrain-report
+          path: retrain_report.json
+      - name: Tester le nouveau modèle
+        if: steps.train.outputs.promoted == 'true'
+        run: pytest -v
+      - name: Enregistrer le nouveau modèle dans Git
+        if: steps.train.outputs.promoted == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add model.joblib expected_columns.joblib best_run.json feature_schema.json
+          git commit -m 'chore(model): réentraînement automatique'
+          git push
+      - name: Lancer la CI (puis la CD)
+        if: steps.train.outputs.promoted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref main
