@@ -45,6 +45,11 @@ def health():
     }
 
 
+@app.get('/')
+def home():
+    return {'message': 'Churn Prediction API', 'docs': '/docs'}
+
+
 @app.get('/schema')
 def schema():
     return FEATURE_SCHEMA
@@ -52,9 +57,27 @@ def schema():
 
 @app.post('/predict')
 def predict(client: dict):
-    missing = [f['name'] for f in FEATURE_SCHEMA['fields'] if f['name'] not in client]
+    fields = FEATURE_SCHEMA['fields']
+    missing = [f['name'] for f in fields if f['name'] not in client]
     if missing:
         raise HTTPException(status_code=422, detail=f'Champs manquants: {missing}')
+
+    for field in fields:
+        name = field['name']
+        value = client[name]
+        if 'options' in field and value not in field['options']:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Valeur invalide pour {name}: {value!r}",
+            )
+        if field['type'] == 'number':
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise HTTPException(status_code=422, detail=f'{name} doit être numérique')
+            if not field['min'] <= value <= field['max']:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{name} doit être entre {field['min']} et {field['max']}",
+                )
 
     try:
         row = pd.get_dummies(pd.DataFrame([client]))
@@ -63,4 +86,12 @@ def predict(client: dict):
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f'Entrée invalide: {exc}')
 
-    return {'churn': int(proba >= 0.5), 'probabilite': round(proba, 4)}
+    prediction = int(proba >= 0.5)
+    probability = round(proba, 4)
+    # Keep the original API fields and aliases used by the earlier TP tests.
+    return {
+        'churn': prediction,
+        'probabilite': probability,
+        'prediction': prediction,
+        'probabilite_churn': probability,
+    }
