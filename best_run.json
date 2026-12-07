@@ -1,0 +1,7 @@
+{
+  "run_name": "random_forest",
+  "f1": 0.6198,
+  "trained_at": "2026-12-07T13:17:11+00:00",
+  "n_train": 8000,
+  "previous_f1": null
+}
