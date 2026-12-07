@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    paths-ignore:
+      - 'frontend/**'
+      - '**.md'
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -v
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Construire l'image
+        run: docker build --build-arg APP_VERSION=${{ github.sha }} -t churn-api:ci .
+      - name: Démarrer le conteneur
+        run: docker run -d --name api -p 8000:8000 churn-api:ci
+      - name: Test de fumée (santé et schéma)
+        run: |
+          for i in $(seq 1 15); do
+            curl --fail --silent http://localhost:8000/health && curl --fail --silent http://localhost:8000/schema > /dev/null && exit 0
+            sleep 2
+          done
+          docker logs api
+          exit 1
+      - name: Publier l'image sur GHCR (branche main uniquement)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          IMAGE=ghcr.io/$(echo '${{ github.repository }}' | tr 'A-Z' 'a-z')
+          echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin
+          docker tag churn-api:ci $IMAGE:${GITHUB_SHA:0:7}
+          docker tag churn-api:ci $IMAGE:latest
+          docker push $IMAGE:${GITHUB_SHA:0:7}
+          docker push $IMAGE:latest

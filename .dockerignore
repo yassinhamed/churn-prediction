@@ -1,0 +1,14 @@
+venv/
+.git/
+.github/
+mlruns/
+mlflow.db
+__pycache__/
+.pytest_cache/
+churn.csv
+new_data.csv
+test_*.py
+frontend/
+retrain.py
+simulate_new_data.py
+retrain_report.json

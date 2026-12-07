@@ -1,49 +1,66 @@
 import json
-from typing import Literal
-
+import os
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI(title="API de prédiction du churn (TP3 )")
+APP_VERSION = (os.getenv("RENDER_GIT_COMMIT") or os.getenv("APP_VERSION", "dev"))[:7]
 
-# Chargement une seule fois, au démarrage
+# Artefacts produits par le TP3 puis par retrain.py
 model = joblib.load("model.joblib")
-expected_columns = joblib.load("expected_columns.joblib")
-with open("best_run.json") as f:
+expected_columns = list(joblib.load("expected_columns.joblib"))
+
+with open("best_run.json", encoding="utf-8") as f:
     best_run = json.load(f)
 
+with open("feature_schema.json", encoding="utf-8") as f:
+    FEATURE_SCHEMA = json.load(f)
 
-class CustomerData(BaseModel):
-    CreditScore: int = Field(ge=300, le=850, examples=[619])
-    Geography: Literal["France", "Spain", "Germany"] = Field(examples=["France"])
-    Gender: Literal["Female", "Male"] = Field(examples=["Female"])
-    Age: int = Field(ge=18, le=100, examples=[42])
-    Tenure: int = Field(ge=0, le=10, examples=[2])
-    Balance: float = Field(ge=0, examples=[0.0])
-    NumOfProducts: int = Field(ge=1, le=4, examples=[1])
-    HasCrCard: int = Field(ge=0, le=1, examples=[1])
-    IsActiveMember: int = Field(ge=0, le=1, examples=[1])
-    EstimatedSalary: float = Field(ge=0, examples=[101348.88])
+# Origines autorisées à appeler l'API depuis un navigateur
+ALLOWED_ORIGINS = os.getenv(
+    "ALLOWED_ORIGINS",
+    "https://TON-USERNAME.github.io,http://localhost:5500",
+).split(",")
 
+app = FastAPI(title="Churn Prediction API", version=APP_VERSION)
 
-@app.get("/")
-def home():
-    return {"message": "API opérationnelle. Voir /docs"}
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in ALLOWED_ORIGINS if origin.strip()],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "modele": best_run["run_name"], "f1": best_run["f1"]}
+    return {
+        "status": "ok",
+        "version": APP_VERSION,
+        "modele": best_run["run_name"],
+        "f1": best_run["f1"],
+        "entraine_le": best_run.get("trained_at"),
+    }
+
+
+@app.get("/schema")
+def schema():
+    return FEATURE_SCHEMA
 
 
 @app.post("/predict")
-def predict(data: CustomerData):
+def predict(client: dict):
+    missing = [f["name"] for f in FEATURE_SCHEMA["fields"] if f["name"] not in client]
+    if missing:
+        raise HTTPException(status_code=422, detail=f"Champs manquants: {missing}")
+
     try:
-        df = pd.DataFrame([data.model_dump()])[expected_columns]
-        pred = int(model.predict(df)[0])
-        proba = float(model.predict_proba(df)[0][1])
-        return {"prediction": pred, "probabilite_churn": round(proba, 4)}
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        row = pd.get_dummies(pd.DataFrame([client]))
+        row = row.reindex(columns=expected_columns, fill_value=0).astype(float)
+        proba = float(model.predict_proba(row)[0][1])
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Entrée invalide: {exc}")
+
+    return {"churn": int(proba >= 0.5), "probabilite": round(proba, 4)}
