@@ -1,6 +1,7 @@
 """Tests de qualité du modèle (une "porte de qualité" avant la mise en production)."""
 import joblib
 import mlflow
+import pandas as pd
 from mlflow import MlflowClient
 from sklearn.metrics import accuracy_score, f1_score
 
@@ -12,7 +13,18 @@ MIN_F1 = 0.40
 
 model = joblib.load("model.joblib")
 X_train, X_test, y_train, y_test = load_split()
-y_pred = model.predict(X_test)
+
+# Le modèle promu par retrain.py est entraîné sur des colonnes one-hot, alors
+# que load_split() renvoie les colonnes catégorielles brutes. Les pipelines
+# exportés par select_best.py, eux, attendent les colonnes brutes.
+feature_names = getattr(model, "feature_names_in_", None)
+if feature_names is not None and set(feature_names).issubset(X_test.columns):
+    X_eval = X_test.reindex(columns=feature_names)
+else:
+    expected_columns = joblib.load("expected_columns.joblib")
+    X_eval = pd.get_dummies(X_test).reindex(columns=expected_columns, fill_value=0)
+
+y_pred = model.predict(X_eval)
 
 
 def test_accuracy_minimale():

@@ -7,6 +7,6 @@
     "hist_gb": 0.6073
   },
   "best": "random_forest",
-  "champion_f1": null,
-  "promoted": true
+  "champion_f1": 0.6198,
+  "promoted": false
 }

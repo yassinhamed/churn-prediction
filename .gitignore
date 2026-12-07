@@ -1,0 +1,8 @@
+git init
+git add .
+git status # vérifiez : churn.csv, model.joblib, expected_columns.joblib, best_run.json sont
+listés ; venv/ et mlruns/ non
+git commit -m "TP4 : API, Dockerfile et CI"
+git branch -M main
+git remote add origin https://github.com/<votre-compte>/churn-mlops.git
+git push -u origin main
